@@ -1,0 +1,25 @@
+version: '3.8'
+services:
+  app:
+    build: .
+    ports:
+      - "3002:3002"
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/docubot
+      - JWT_SECRET=docker-dev-secret
+      - MOCK_AI=true
+      - PORT=3002
+    depends_on:
+      - mongo
+    volumes:
+      - uploads:/app/uploads
+    restart: unless-stopped
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+volumes:
+  mongo_data:
+  uploads:

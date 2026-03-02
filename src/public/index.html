@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧠 DocuBot AI — Chat With Your Documents</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a2e;--border:#2a2a3e;--primary:#6366f1;--primary-glow:#6366f140;--accent:#22d3ee;--text:#e2e8f0;--text2:#94a3b8;--success:#22c55e;--error:#ef4444;--gradient:linear-gradient(135deg,#6366f1,#8b5cf6,#06b6d4)}
+  body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;overflow:hidden}
+  
+  /* Sidebar */
+  .sidebar{width:300px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column}
+  .logo{padding:20px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+  .logo h1{font-size:1.2rem;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .logo .badge{font-size:0.6rem;background:var(--primary);color:#fff;padding:2px 6px;border-radius:4px;font-weight:600}
+  
+  /* Auth */
+  .auth-section{padding:16px;display:flex;flex-direction:column;gap:8px}
+  .auth-section input{padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:0.85rem;outline:none;transition:border 0.2s}
+  .auth-section input:focus{border-color:var(--primary)}
+  .btn{padding:10px 16px;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-size:0.85rem;transition:all 0.2s}
+  .btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{filter:brightness(1.15)}
+  .btn-ghost{background:var(--surface2);color:var(--text2)}.btn-ghost:hover{background:var(--border)}
+  
+  /* Documents */
+  .docs-section{flex:1;overflow-y:auto;padding:12px}
+  .docs-section h3{font-size:0.7rem;text-transform:uppercase;letter-spacing:1.5px;color:var(--text2);padding:8px 4px}
+  .doc-item{padding:10px 12px;background:var(--surface2);border-radius:8px;margin-bottom:6px;cursor:pointer;transition:all 0.2s;border:1px solid transparent}
+  .doc-item:hover{border-color:var(--primary);background:var(--primary-glow)}
+  .doc-item .name{font-size:0.85rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .doc-item .info{font-size:0.7rem;color:var(--text2);margin-top:3px}
+  .doc-item .status{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px}
+  .doc-item .status.ready{background:var(--success)}
+  .doc-item .status.processing{background:#f59e0b;animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  
+  /* Upload Zone */
+  .upload-zone{margin:12px;padding:24px;border:2px dashed var(--border);border-radius:12px;text-align:center;transition:all 0.3s;cursor:pointer}
+  .upload-zone:hover,.upload-zone.drag-over{border-color:var(--primary);background:var(--primary-glow)}
+  .upload-zone .icon{font-size:2rem;margin-bottom:8px}
+  .upload-zone p{font-size:0.8rem;color:var(--text2)}
+  .upload-zone .formats{font-size:0.7rem;color:var(--text2);margin-top:6px;opacity:0.7}
+  
+  /* Main Chat */
+  .main{flex:1;display:flex;flex-direction:column}
+  .chat-header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+  .chat-header h2{font-size:1rem;font-weight:500}
+  .conn-status{font-size:0.75rem;padding:4px 10px;border-radius:20px}
+  .conn-status.online{background:#166534;color:#4ade80}
+  .conn-status.offline{background:#7f1d1d;color:#f87171}
+  
+  /* Messages */
+  .messages{flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+  .msg{max-width:80%;display:flex;flex-direction:column;animation:fadeIn 0.3s}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .msg.user{align-self:flex-end}
+  .msg.bot{align-self:flex-start}
+  .msg .bubble{padding:12px 16px;border-radius:16px;font-size:0.9rem;line-height:1.6;white-space:pre-wrap}
+  .msg.user .bubble{background:var(--primary);border-bottom-right-radius:4px}
+  .msg.bot .bubble{background:var(--surface2);border:1px solid var(--border);border-bottom-left-radius:4px}
+  .msg .label{font-size:0.7rem;color:var(--text2);margin-bottom:4px;padding:0 4px}
+  .msg.user .label{text-align:right}
+  
+  /* Sources */
+  .sources{margin-top:8px;padding:8px 12px;background:var(--bg);border-radius:8px;border:1px solid var(--border)}
+  .sources .title{font-size:0.7rem;color:var(--accent);font-weight:600;margin-bottom:4px}
+  .sources .source-item{font-size:0.75rem;color:var(--text2);padding:3px 0;border-bottom:1px solid var(--border)}
+  .sources .source-item:last-child{border:none}
+  
+  /* Typing indicator */
+  .typing{display:none;padding:0 24px;font-size:0.8rem;color:var(--text2);height:24px;align-items:center;gap:6px}
+  .typing.active{display:flex}
+  .typing-dots span{width:6px;height:6px;background:var(--primary);border-radius:50%;display:inline-block;animation:bounce 1.2s infinite}
+  .typing-dots span:nth-child(2){animation-delay:0.2s}
+  .typing-dots span:nth-child(3){animation-delay:0.4s}
+  @keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+  
+  /* Welcome */
+  .welcome{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center;padding:40px}
+  .welcome .big-icon{font-size:4rem}
+  .welcome h2{font-size:1.5rem;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .welcome p{color:var(--text2);max-width:400px;line-height:1.6;font-size:0.9rem}
+  .welcome .steps{text-align:left;background:var(--surface2);padding:16px 20px;border-radius:12px;font-size:0.85rem;line-height:2}
+  
+  /* Input */
+  .input-area{padding:16px 24px;border-top:1px solid var(--border);display:flex;gap:10px;background:var(--surface)}
+  .input-area input{flex:1;padding:12px 16px;background:var(--bg);border:1px solid var(--border);border-radius:12px;color:var(--text);font-size:0.9rem;outline:none;transition:border 0.2s}
+  .input-area input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-glow)}
+  .input-area button{padding:12px 24px;background:var(--gradient);color:#fff;border:none;border-radius:12px;cursor:pointer;font-weight:600;font-size:0.9rem;transition:filter 0.2s}
+  .input-area button:hover{filter:brightness(1.15)}
+  .input-area button:disabled{opacity:0.4;cursor:not-allowed}
+  
+  input[type="file"]{display:none}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="logo">
+    <span style="font-size:1.5rem">🧠</span>
+    <h1>DocuBot AI</h1>
+    <span class="badge">RAG Agent</span>
+  </div>
+  
+  <div class="auth-section" id="authPanel">
+    <input type="text" id="authName" placeholder="Name" />
+    <input type="email" id="authEmail" placeholder="Email" />
+    <input type="password" id="authPass" placeholder="Password" />
+    <button class="btn btn-primary" onclick="register()">Create Account</button>
+    <button class="btn btn-ghost" onclick="login()">Login</button>
+    <div id="authErr" style="color:var(--error);font-size:0.75rem;"></div>
+  </div>
+
+  <div id="appPanel" style="display:none;flex:1;display:none;flex-direction:column;">
+    <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="icon">📄</div>
+      <p>Drop files here or click to upload</p>
+      <div class="formats">PDF • DOCX • TXT • CSV (max 20MB)</div>
+    </div>
+    <input type="file" id="fileInput" accept=".pdf,.docx,.txt,.csv,.md" onchange="uploadFile(this.files[0])" />
+    
+    <div class="docs-section">
+      <h3>📚 Your Documents</h3>
+      <div id="docList"><div style="padding:12px;color:var(--text2);font-size:0.8rem;text-align:center;">No documents yet</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="chat-header">
+    <h2 id="chatTitle">🧠 DocuBot AI</h2>
+    <div>
+      <span class="conn-status offline" id="status">Offline</span>
+      <span id="userLabel" style="font-size:0.8rem;color:var(--text2);margin-left:10px;"></span>
+    </div>
+  </div>
+  
+  <div class="messages" id="messages">
+    <div class="welcome">
+      <div class="big-icon">🧠</div>
+      <h2>Chat With Your Documents</h2>
+      <p>Upload any PDF, Word, or text file and ask questions about it. Powered by RAG (Retrieval-Augmented Generation).</p>
+      <div class="steps">
+        1️⃣ Create account or login<br>
+        2️⃣ Upload a document (PDF, DOCX, TXT)<br>
+        3️⃣ Ask questions — get AI answers with citations
+      </div>
+    </div>
+  </div>
+  
+  <div class="typing" id="typingBar">
+    <div class="typing-dots"><span></span><span></span><span></span></div>
+    DocuBot is thinking...
+  </div>
+  
+  <div class="input-area">
+    <input type="text" id="msgInput" placeholder="Ask about your documents..." disabled onkeydown="if(event.key==='Enter')ask()" />
+    <button onclick="ask()" id="sendBtn" disabled>Ask →</button>
+  </div>
+</div>
+
+<script>
+const API = location.origin;
+let token=null, socket=null, myId=null, sessionId='s_'+Date.now();
+
+async function register(){
+  const r=await fetch(`${API}/api/auth/register`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:g('authName').value,email:g('authEmail').value,password:g('authPass').value})});
+  const d=await r.json();
+  if(d.success){token=d.data.token;myId=d.data.user._id;onAuth(d.data.user);}
+  else g('authErr').textContent=d.error;
+}
+async function login(){
+  const r=await fetch(`${API}/api/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:g('authEmail').value,password:g('authPass').value})});
+  const d=await r.json();
+  if(d.success){token=d.data.token;myId=d.data.user._id;onAuth(d.data.user);}
+  else g('authErr').textContent=d.error;
+}
+
+function onAuth(user){
+  g('authPanel').style.display='none';
+  g('appPanel').style.display='flex';
+  g('userLabel').textContent='👤 '+user.name;
+  g('msgInput').disabled=false;
+  g('sendBtn').disabled=false;
+  connectSocket();
+  loadDocs();
+}
+
+function connectSocket(){
+  socket=io(API,{auth:{token}});
+  socket.on('connect',()=>{g('status').className='conn-status online';g('status').textContent='Connected';});
+  socket.on('disconnect',()=>{g('status').className='conn-status offline';g('status').textContent='Offline';});
+  
+  let currentBotMsg=null;
+  socket.on('chat:token',({token:t})=>{
+    if(!currentBotMsg){currentBotMsg=addMsg('bot','');g('typingBar').className='typing';}
+    currentBotMsg.querySelector('.bubble').textContent+=t;
+    g('messages').scrollTop=999999;
+  });
+  socket.on('chat:done',({sources,fullResponse})=>{
+    g('typingBar').className='typing';
+    if(currentBotMsg && sources && sources.length>0){
+      const srcDiv=document.createElement('div');
+      srcDiv.className='sources';
+      srcDiv.innerHTML='<div class="title">📄 Sources</div>'+sources.map(s=>`<div class="source-item">📎 ${esc(s.fileName)} — Section ${s.section} (${Math.round(s.score*100)}% match)</div>`).join('');
+      currentBotMsg.appendChild(srcDiv);
+    }
+    currentBotMsg=null;
+    g('messages').scrollTop=999999;
+  });
+  socket.on('chat:error',({message})=>{
+    g('typingBar').className='typing';
+    addMsg('bot','❌ Error: '+message);
+    currentBotMsg=null;
+  });
+}
+
+function ask(){
+  const input=g('msgInput');
+  const q=input.value.trim();
+  if(!q||!socket)return;
+  addMsg('user',q);
+  g('typingBar').className='typing active';
+  socket.emit('chat:ask',{question:q,sessionId});
+  input.value='';
+}
+
+async function uploadFile(file){
+  if(!file||!token)return;
+  const formData=new FormData();
+  formData.append('file',file);
+  
+  addMsg('bot',`📄 Uploading "${file.name}"... Processing with AI.`);
+  
+  const r=await fetch(`${API}/api/documents/upload`,{method:'POST',headers:{Authorization:'Bearer '+token},body:formData});
+  const d=await r.json();
+  
+  if(d.success){
+    addMsg('bot',`✅ "${file.name}" uploaded! Processing chunks and embeddings... I'll be ready to answer questions in a moment.`);
+    // Poll for status
+    const docId=d.data.id;
+    const poll=setInterval(async()=>{
+      const r2=await fetch(`${API}/api/documents/${docId}`,{headers:{Authorization:'Bearer '+token}});
+      const d2=await r2.json();
+      if(d2.data?.status==='ready'){
+        clearInterval(poll);
+        addMsg('bot',`🧠 "${file.name}" is ready! ${d2.data.chunkCount} chunks created. Ask me anything about it!`);
+        loadDocs();
+      }else if(d2.data?.status==='failed'){
+        clearInterval(poll);
+        addMsg('bot',`❌ Failed to process "${file.name}". Try a different file.`);
+      }
+    },2000);
+  }else{addMsg('bot','❌ Upload failed: '+d.error);}
+}
+
+async function loadDocs(){
+  const r=await fetch(`${API}/api/documents`,{headers:{Authorization:'Bearer '+token}});
+  const d=await r.json();
+  const list=g('docList');
+  if(!d.data||d.data.length===0){list.innerHTML='<div style="padding:12px;color:var(--text2);font-size:0.8rem;text-align:center;">No documents yet</div>';return;}
+  list.innerHTML=d.data.map(doc=>`<div class="doc-item"><div class="name"><span class="status ${doc.status}"></span>${esc(doc.fileName)}</div><div class="info">${doc.chunkCount||0} chunks • ${doc.status} • ${new Date(doc.createdAt).toLocaleDateString()}</div></div>`).join('');
+}
+
+function addMsg(role,text){
+  const welcome=g('messages').querySelector('.welcome');
+  if(welcome)welcome.remove();
+  const div=document.createElement('div');
+  div.className='msg '+role;
+  div.innerHTML=`<div class="label">${role==='user'?'You':'🧠 DocuBot'}</div><div class="bubble">${esc(text)}</div>`;
+  g('messages').appendChild(div);
+  g('messages').scrollTop=999999;
+  return div;
+}
+
+// Drag & drop
+const dz=document.getElementById('dropZone');
+if(dz){
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over');});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+  dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag-over');if(e.dataTransfer.files[0])uploadFile(e.dataTransfer.files[0]);});
+}
+
+function g(id){return document.getElementById(id);}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+</script>
+</body>
+</html>
